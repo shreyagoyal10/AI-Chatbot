@@ -51,6 +51,31 @@ async function setupDatabase() {
       )
     `);
 
+    // Speed up cosine similarity search on embeddings
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_document_chunks_embedding_hnsw
+      ON document_chunks
+      USING hnsw (embedding vector_cosine_ops)
+    `);
+
+    // Store conversation history per user (and optionally per document)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS chat_messages (
+        id BIGSERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL DEFAULT 'default_user',
+        document_id BIGINT
+          REFERENCES documents(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+        content TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_chat_messages_user_doc_created
+      ON chat_messages (user_id, document_id, created_at DESC, id DESC)
+    `);
+
     console.log("Database tables created successfully!");
   } catch (error) {
     console.error("Database setup failed:", error.message);

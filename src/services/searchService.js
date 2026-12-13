@@ -1,7 +1,16 @@
 const pool = require("./db");
 const { generateEmbeddings } = require("./embeddingService");
 
-async function searchChunks(question, limit = 3, documentId = null, userId = null) {
+// Cosine distance: 0 = exact match, 1 = unrelated. Chunks above this are filtered out.
+const MAX_COSINE_DISTANCE = Number(process.env.MAX_COSINE_DISTANCE || 0.7);
+
+async function searchChunks(
+  question,
+  limit = 3,
+  documentId = null,
+  userId = null,
+  maxDistance = MAX_COSINE_DISTANCE
+) {
   const embeddings = await generateEmbeddings([question]);
   const queryEmbedding = embeddings[0];
 
@@ -29,7 +38,8 @@ async function searchChunks(question, limit = 3, documentId = null, userId = nul
     [vector, documentId, userId, limit]
   );
 
-  return result.rows;
+  // Filter in JS after LIMIT so Postgres still uses the HNSW index cleanly
+  return result.rows.filter((row) => Number(row.distance) <= maxDistance);
 }
 
 module.exports = { searchChunks };

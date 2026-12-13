@@ -76,4 +76,45 @@ async function saveDocument(filename, chunks, embeddings, userId = "default_user
   }
 }
 
-module.exports = { saveDocument, findExistingDocument };
+/**
+ * Lists all documents belonging to a specific user along with their chunk counts.
+ */
+async function listDocuments(userId = "default_user") {
+  const result = await pool.query(
+    `SELECT
+       d.id,
+       d.filename,
+       d.user_id,
+       d.created_at,
+       COUNT(dc.id)::int AS chunk_count
+     FROM documents d
+     LEFT JOIN document_chunks dc ON dc.document_id = d.id
+     WHERE d.user_id = $1
+     GROUP BY d.id
+     ORDER BY d.created_at DESC`,
+    [userId]
+  );
+
+  return result.rows;
+}
+
+/**
+ * Deletes a document owned by a specific user (chunks cascade automatically).
+ */
+async function deleteDocument(documentId, userId = "default_user") {
+  const result = await pool.query(
+    `DELETE FROM documents
+     WHERE id = $1 AND user_id = $2
+     RETURNING id, filename, user_id`,
+    [documentId, userId]
+  );
+
+  return result.rows[0] || null;
+}
+
+module.exports = {
+  saveDocument,
+  findExistingDocument,
+  listDocuments,
+  deleteDocument,
+};
