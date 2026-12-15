@@ -14,8 +14,9 @@ router.post("/", async (req, res) => {
         message: "Please provide a question"
       });
     }
+    const userId = req.user.userId;
 
-    const results = await searchChunks(question.trim());
+    const results = await searchChunks(question.trim(), userId);
 
     res.json({
       success: true,

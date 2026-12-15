@@ -76,6 +76,17 @@ async function setupDatabase() {
       ON chat_messages (user_id, document_id, created_at DESC, id DESC)
     `);
 
+    // Store registered users for authentication
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id BIGSERIAL PRIMARY KEY,
+        user_id TEXT UNIQUE NOT NULL,
+        name TEXT,
+        password_hash TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
     console.log("Database tables created successfully!");
   } catch (error) {
     console.error("Database setup failed:", error.message);

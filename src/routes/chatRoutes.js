@@ -59,8 +59,8 @@ async function fetchOllamaChat(messages, stream = false) {
   return response;
 }
 
-async function prepareChatContext(body) {
-  const { message, documentId, userId } = body || {};
+async function prepareChatContext(body, userId) {
+  const { message, documentId } = body || {};
 
   if (!message || typeof message !== "string" || !message.trim()) {
     const error = new Error("Please provide a valid message");
@@ -70,9 +70,8 @@ async function prepareChatContext(body) {
 
   const question = message.trim();
   const parsedDocumentId = parseOptionalDocumentId(documentId);
-  const historyUserId = resolveUserId(userId);
-  const searchUserId =
-    typeof userId === "string" && userId.trim() ? userId.trim() : null;
+  const historyUserId = userId;
+  const searchUserId = userId;
 
   // 1. Load recent conversation history first so short follow-ups keep topic context
   const recentHistory = await getChatHistory(
@@ -159,7 +158,7 @@ function sendChatError(res, error) {
 
 router.post("/", async (req, res) => {
   try {
-    const ctx = await prepareChatContext(req.body);
+    const ctx = await prepareChatContext(req.body, req.user.userId);
 
     if (ctx.empty) {
       return res.json({
@@ -262,7 +261,7 @@ router.post("/stream", async (req, res) => {
 
 router.get("/history", async (req, res) => {
   try {
-    const userId = resolveUserId(req.query.userId);
+    const userId = req.user.userId;
     const documentId = parseOptionalDocumentId(req.query.documentId);
     const messages = await getChatHistory(userId, documentId);
 

@@ -10,7 +10,6 @@ const {
   listDocuments,
   deleteDocument,
 } = require("../services/documentService");
-const { resolveUserId } = require("../utils/requestParams");
 
 const router = express.Router();
 
@@ -39,14 +38,14 @@ router.post("/upload", upload.single("pdf"), async (req, res) => {
       });
     }
 
-    const userId = resolveUserId(req.body.userId);
+    const userId = req.user.userId;
 
     // 1. DEDUPLICATION CHECK: Check if this user already uploaded this PDF
     const existingDoc = await findExistingDocument(userId, req.file.originalname);
 
     if (existingDoc) {
       // Clean up the newly uploaded temp file right away
-      await fs.unlink(filePath).catch(() => {});
+      await fs.unlink(filePath).catch(() => { });
       filePath = null;
 
       // Return existing document immediately without re-embedding!
@@ -91,14 +90,14 @@ router.post("/upload", upload.single("pdf"), async (req, res) => {
     });
   } finally {
     if (filePath) {
-      await fs.unlink(filePath).catch(() => {});
+      await fs.unlink(filePath).catch(() => { });
     }
   }
 });
 
 router.get("/", async (req, res) => {
   try {
-    const userId = resolveUserId(req.query.userId);
+    const userId = req.user.userId;
     const documents = await listDocuments(userId);
 
     res.json({
@@ -134,7 +133,7 @@ router.delete("/:id", async (req, res) => {
       });
     }
 
-    const userId = resolveUserId(req.query.userId ?? req.body?.userId);
+    const userId = req.user.userId;
     const deleted = await deleteDocument(documentId, userId);
 
     if (!deleted) {
