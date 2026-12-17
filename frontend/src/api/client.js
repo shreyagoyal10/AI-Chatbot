@@ -1,4 +1,9 @@
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const TOKEN_STORAGE_KEY = "docchat_token";
+
+function buildApiUrl(path) {
+  return `${API_BASE_URL}${path}`;
+}
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -25,7 +30,7 @@ async function apiRequest(path, options = {}) {
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(path, {
+  const response = await fetch(buildApiUrl(path), {
     ...options,
     headers,
   });
@@ -108,7 +113,7 @@ export async function streamChat(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch("/api/chat/stream", {
+  const response = await fetch(buildApiUrl("/api/chat/stream"), {
     method: "POST",
     headers,
     body: JSON.stringify({

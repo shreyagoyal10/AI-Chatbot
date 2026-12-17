@@ -6,6 +6,7 @@ const {
   saveChatTurn,
   clearChatHistory,
 } = require("../services/chatHistoryService");
+const { generateChatAnswer, streamChatAnswer } = require("../services/llmService");
 const { parseOptionalDocumentId } = require("../utils/requestParams");
 
 const router = express.Router();
@@ -44,36 +45,6 @@ function formatCitations(results) {
           : item.content,
     };
   });
-}
-
-async function fetchOllamaChat(messages, stream = false) {
-  let response;
-  try {
-    response = await fetch(`${process.env.OLLAMA_URL}/api/chat`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: process.env.CHAT_MODEL,
-        messages,
-        stream,
-      }),
-      signal: AbortSignal.timeout(120000),
-    });
-  } catch (networkError) {
-    const error = new Error(networkError.message);
-    error.statusCode = 502;
-    throw error;
-  }
-
-  if (!response.ok) {
-    const error = new Error(`Ollama returned HTTP ${response.status}`);
-    error.statusCode = 502;
-    throw error;
-  }
-
-  return response;
 }
 
 async function prepareChatContext(body, userId) {
@@ -194,7 +165,7 @@ function sendChatError(res, error) {
   }
   if (error.statusCode === 502) {
     return res.status(502).json({
-      error: "Unable to generate a response. Check Ollama and the selected model.",
+      error: "Unable to generate a response. Check your AI provider and model settings.",
     });
   }
 
@@ -215,14 +186,7 @@ router.post("/", async (req, res) => {
       });
     }
 
-    const response = await fetchOllamaChat(ctx.messages, false);
-    const data = await response.json();
-    const answer = data?.message?.content;
-    if (typeof answer !== "string") {
-      const error = new Error("Ollama returned an empty response");
-      error.statusCode = 502;
-      throw error;
-    }
+    const answer = await generateChatAnswer(ctx.messages);
 
     await saveChatTurn(ctx.historyUserId, ctx.parsedDocumentId, ctx.question, answer);
 
@@ -248,40 +212,14 @@ router.post("/stream", async (req, res) => {
       });
     }
 
-    const ollamaResponse = await fetchOllamaChat(ctx.messages, true);
-
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
 
-    const reader = ollamaResponse.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let fullAnswer = "";
-
-    const handleLine = (line) => {
-      const trimmed = line.trim();
-      if (!trimmed) return;
-      const parsed = JSON.parse(trimmed);
-      const token = parsed?.message?.content;
-      if (token) {
-        fullAnswer += token;
-        res.write(`data: ${JSON.stringify({ token })}\n\n`);
-      }
-    };
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop();
-      lines.forEach(handleLine);
-    }
-
-    if (buffer.trim()) {
-      handleLine(buffer);
-    }
+    const fullAnswer = await streamChatAnswer(ctx.messages, (token) => {
+      res.write(`data: ${JSON.stringify({ token })}\n\n`);
+    });
 
     if (fullAnswer) {
       await saveChatTurn(
