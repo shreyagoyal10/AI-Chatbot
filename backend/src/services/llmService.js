@@ -1,3 +1,5 @@
+const DEFAULT_GEMINI_CHAT_MODEL = "gemini-3.5-flash-lite";
+
 function createProviderError(message, statusCode = 502) {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -78,7 +80,7 @@ async function generateChatAnswer(messages) {
       throw createProviderError("GEMINI_API_KEY is not configured", 502);
     }
 
-    const model = process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_CHAT_MODEL || DEFAULT_GEMINI_CHAT_MODEL;
     const response = await postJsonWithTimeout(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
       buildGeminiPayload(messages)
@@ -120,7 +122,7 @@ async function streamChatAnswer(messages, onToken) {
       throw createProviderError("GEMINI_API_KEY is not configured", 502);
     }
 
-    const model = process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_CHAT_MODEL || DEFAULT_GEMINI_CHAT_MODEL;
     const response = await postJsonWithTimeout(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`,
       buildGeminiPayload(messages)

@@ -112,9 +112,41 @@ async function deleteDocument(documentId, userId = "default_user") {
   return result.rows[0] || null;
 }
 
+/**
+ * Fetches a user's document and all of its stored text chunks ordered by chunk_index.
+ */
+async function getDocumentWithChunks(documentId, userId = "default_user") {
+  const docResult = await pool.query(
+    `SELECT id, filename, user_id, created_at
+     FROM documents
+     WHERE id = $1 AND user_id = $2
+     LIMIT 1`,
+    [documentId, userId]
+  );
+
+  const document = docResult.rows[0];
+  if (!document) {
+    return null;
+  }
+
+  const chunksResult = await pool.query(
+    `SELECT id, chunk_index, content, created_at
+     FROM document_chunks
+     WHERE document_id = $1
+     ORDER BY chunk_index ASC`,
+    [documentId]
+  );
+
+  return {
+    document,
+    chunks: chunksResult.rows,
+  };
+}
+
 module.exports = {
   saveDocument,
   findExistingDocument,
   listDocuments,
   deleteDocument,
+  getDocumentWithChunks,
 };

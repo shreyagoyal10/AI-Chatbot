@@ -26,6 +26,7 @@ export default function Sidebar({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (file) {
+      setSearchQuery("");
       onUploadPdf(file);
     }
   }

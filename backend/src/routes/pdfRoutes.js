@@ -9,7 +9,9 @@ const {
   findExistingDocument,
   listDocuments,
   deleteDocument,
+  getDocumentWithChunks,
 } = require("../services/documentService");
+const { parseRequiredDocumentId } = require("../utils/requestParams");
 
 const router = express.Router();
 
@@ -53,7 +55,7 @@ router.post("/upload", upload.single("pdf"), async (req, res) => {
         success: true,
         message: "Document already uploaded and indexed for this user.",
         filename: existingDoc.filename,
-        documentId: existingDoc.id,
+        documentId: Number(existingDoc.id),
         alreadyIndexed: true,
       });
     }
@@ -79,7 +81,7 @@ router.post("/upload", upload.single("pdf"), async (req, res) => {
       totalChunks: chunks.length,
       totalEmbeddings: embeddings.length,
       embeddingDimensions: embeddings[0]?.length ?? 0,
-      documentId: saved.documentId,
+      documentId: Number(saved.documentId),
       alreadyIndexed: false,
     });
   } catch (error) {
@@ -122,17 +124,49 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.delete("/:id", async (req, res) => {
+router.get("/:id/chunks", async (req, res) => {
   try {
-    const documentId = Number(req.params.id);
+    const documentId = parseRequiredDocumentId(req.params.id);
+    const data = await getDocumentWithChunks(documentId, req.user.userId);
 
-    if (!Number.isInteger(documentId) || documentId <= 0) {
-      return res.status(400).json({
+    if (!data) {
+      return res.status(404).json({
         success: false,
-        error: "Invalid documentId",
+        error: "Document not found for this user",
       });
     }
 
+    res.json({
+      success: true,
+      document: {
+        documentId: Number(data.document.id),
+        filename: data.document.filename,
+        userId: data.document.user_id,
+        createdAt: data.document.created_at,
+      },
+      totalChunks: data.chunks.length,
+      chunks: data.chunks.map((chunk) => ({
+        id: Number(chunk.id),
+        chunkIndex: chunk.chunk_index,
+        content: chunk.content,
+        createdAt: chunk.created_at,
+      })),
+    });
+  } catch (error) {
+    console.error("Get document chunks error:", error.message);
+    if (error.statusCode === 400) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+    res.status(500).json({
+      success: false,
+      error: "Unable to fetch document chunks",
+    });
+  }
+});
+
+router.delete("/:id", async (req, res) => {
+  try {
+    const documentId = parseRequiredDocumentId(req.params.id);
     const userId = req.user.userId;
     const deleted = await deleteDocument(documentId, userId);
 
@@ -154,6 +188,9 @@ router.delete("/:id", async (req, res) => {
     });
   } catch (error) {
     console.error("Delete document error:", error.message);
+    if (error.statusCode === 400) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
 
     res.status(500).json({
       success: false,

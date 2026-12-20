@@ -4,6 +4,7 @@ import {
   deleteDocument,
   fetchChatHistory,
   fetchCurrentUser,
+  fetchDocumentChunks,
   fetchDocuments,
   getStoredToken,
   setStoredToken,
@@ -20,6 +21,10 @@ export default function App() {
 
   const [documents, setDocuments] = useState([]);
   const [selectedDocumentId, setSelectedDocumentId] = useState(null);
+  const [activeTab, setActiveTab] = useState("chat");
+  const [chunks, setChunks] = useState([]);
+  const [loadingChunks, setLoadingChunks] = useState(false);
+  const [chunksError, setChunksError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [sidebarStatus, setSidebarStatus] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -34,6 +39,9 @@ export default function App() {
     setUser(null);
     setDocuments([]);
     setSelectedDocumentId(null);
+    setActiveTab("chat");
+    setChunks([]);
+    setChunksError("");
     setMessages([]);
     setSidebarStatus(null);
     setChatError("");
@@ -122,6 +130,40 @@ export default function App() {
     };
   }, [user, selectedDocumentId, handleAuthError]);
 
+  // Load PDF chunks whenever a specific document is selected
+  useEffect(() => {
+    if (!user || selectedDocumentId === null) {
+      setChunks([]);
+      setChunksError("");
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingChunks(true);
+    setChunksError("");
+
+    fetchDocumentChunks(selectedDocumentId)
+      .then((data) => {
+        if (!cancelled) {
+          setChunks(data.chunks || []);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled && !handleAuthError(err)) {
+          setChunksError(err.message);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingChunks(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, selectedDocumentId, handleAuthError]);
+
   function handleAuthSuccess({ token, user: loggedInUser }) {
     setStoredToken(token);
     setUser(loggedInUser);
@@ -134,9 +176,27 @@ export default function App() {
     try {
       const result = await uploadPdf(file);
       const uploadedId = Number(result.documentId);
+
+      // Reflect uploaded PDF immediately in the UI, then sync full list from server
+      setDocuments((prev) => {
+        if (prev.some((d) => d.documentId === uploadedId)) {
+          return prev;
+        }
+        return [
+          {
+            documentId: uploadedId,
+            filename: result.filename,
+            userId: user.userId,
+            totalChunks: result.totalChunks ?? 0,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev,
+        ];
+      });
+      setSelectedDocumentId(uploadedId);
+
       const listData = await fetchDocuments();
       setDocuments(listData.documents || []);
-      setSelectedDocumentId(uploadedId);
 
       setSidebarStatus({
         text: result.alreadyIndexed
@@ -291,6 +351,11 @@ export default function App() {
       <ChatPanel
         activeDocument={activeDocument}
         hasDocuments={documents.length > 0}
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        chunks={chunks}
+        loadingChunks={loadingChunks}
+        chunksError={chunksError}
         messages={messages}
         loadingHistory={loadingHistory}
         streaming={streaming}

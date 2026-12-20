@@ -46,13 +46,6 @@ async function apiRequest(path, options = {}) {
   return data;
 }
 
-export function registerUser({ userId, name, password }) {
-  return apiRequest("/api/auth/register", {
-    method: "POST",
-    body: JSON.stringify({ userId, name, password }),
-  });
-}
-
 export function loginUser({ userId, password }) {
   return apiRequest("/api/auth/login", {
     method: "POST",
@@ -66,6 +59,10 @@ export function fetchCurrentUser() {
 
 export function fetchDocuments() {
   return apiRequest("/api/pdf");
+}
+
+export function fetchDocumentChunks(documentId) {
+  return apiRequest(`/api/pdf/${documentId}/chunks`);
 }
 
 export function uploadPdf(file) {

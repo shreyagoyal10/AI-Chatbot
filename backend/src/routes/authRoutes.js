@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const express = require("express");
 const requireAuth = require("../middleware/authMiddleware");
 const {
@@ -8,8 +9,33 @@ const {
 
 const router = express.Router();
 
+function isValidAdminSecret(providedSecret) {
+  const configured = process.env.ADMIN_SECRET;
+  if (!configured || typeof providedSecret !== "string") {
+    return false;
+  }
+
+  const a = Buffer.from(configured, "utf8");
+  const b = Buffer.from(providedSecret, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 router.post("/register", async (req, res) => {
   try {
+    if (!process.env.ADMIN_SECRET) {
+      return res.status(403).json({
+        success: false,
+        error: "Public registration is disabled. Contact an administrator.",
+      });
+    }
+
+    if (!isValidAdminSecret(req.headers["x-admin-secret"])) {
+      return res.status(403).json({
+        success: false,
+        error: "Forbidden: valid admin secret required to create accounts.",
+      });
+    }
+
     const { userId, name, password } = req.body || {};
     const result = await registerUser({ userId, name, password });
 
